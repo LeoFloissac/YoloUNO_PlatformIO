@@ -4,6 +4,7 @@
         "board/esp32s3-bridge.cfg"
     ],
     "files.associations": {
+        "*.embeddedhtml": "html",
         "array": "cpp",
         "deque": "cpp",
         "list": "cpp",
@@ -14,6 +15,7 @@
         "format": "cpp",
         "initializer_list": "cpp",
         "span": "cpp",
-        "regex": "cpp"
+        "regex": "cpp",
+        "cmath": "cpp"
     }
 }

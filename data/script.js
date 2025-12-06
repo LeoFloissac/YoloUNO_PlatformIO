@@ -1,6 +1,7 @@
 // ==================== WEBSOCKET ====================
 var gateway = `ws://${window.location.hostname}/ws`;
 var websocket;
+var gaugeTemp, gaugeHumi;
 
 window.addEventListener('load', onLoad);
 
@@ -28,28 +29,38 @@ function initWebSocket() {
 function Send_Data(data) {
     if (websocket && websocket.readyState === WebSocket.OPEN) {
         websocket.send(data);
-        console.log("📤 Gửi:", data);
+        console.log("📤 Sent:", data);
     } else {
-        console.warn("⚠️ WebSocket chưa sẵn sàng!");
-        alert("⚠️ WebSocket chưa kết nối!");
+        console.warn("⚠️ WebSocket not ready!");
+        alert("⚠️ WebSocket not connected!");
     }
 }
 
 function onMessage(event) {
-    console.log("📩 Nhận:", event.data);
+    console.log("📩 Received:", event.data);
     try {
         var data = JSON.parse(event.data);
-        // Có thể thêm xử lý riêng nếu cần (ví dụ cập nhật trạng thái)
+        // Update gauges with real sensor data from ESP32
+        if (data.temperature !== undefined && gaugeTemp) {
+            gaugeTemp.refresh(data.temperature.toFixed(1));
+        }
+        if (data.humidity !== undefined && gaugeHumi) {
+            gaugeHumi.refresh(data.humidity.toFixed(1));
+        }
+
+        // Handle device feedback from ESP32
+        if (data.page === "device_feedback" && data.value) {
+            const gpio = data.value.gpio;
+            const status = data.value.status;
+            updateDeviceButton(gpio, status);
+        }
     } catch (e) {
-        console.warn("Không phải JSON hợp lệ:", event.data);
+        console.warn("Invalid JSON:", event.data);
     }
 }
 
 
 // ==================== UI NAVIGATION ====================
-let relayList = [];
-let deleteTarget = null;
-
 function showSection(id, event) {
     document.querySelectorAll('.section').forEach(sec => sec.style.display = 'none');
     document.getElementById(id).style.display = id === 'settings' ? 'flex' : 'block';
@@ -60,9 +71,9 @@ function showSection(id, event) {
 
 // ==================== HOME GAUGES ====================
 window.onload = function () {
-    const gaugeTemp = new JustGage({
+    gaugeTemp = new JustGage({
         id: "gauge_temp",
-        value: 26,
+        value: 0,
         min: -10,
         max: 50,
         donut: true,
@@ -73,9 +84,9 @@ window.onload = function () {
         levelColors: ["#00BCD4", "#4CAF50", "#FFC107", "#F44336"]
     });
 
-    const gaugeHumi = new JustGage({
+    gaugeHumi = new JustGage({
         id: "gauge_humi",
-        value: 60,
+        value: 0,
         min: 0,
         max: 100,
         donut: true,
@@ -86,77 +97,44 @@ window.onload = function () {
         levelColors: ["#42A5F5", "#00BCD4", "#0288D1"]
     });
 
-    setInterval(() => {
-        gaugeTemp.refresh(Math.floor(Math.random() * 15) + 20);
-        gaugeHumi.refresh(Math.floor(Math.random() * 40) + 40);
-    }, 3000);
+    // Gauges are now updated via WebSocket in onMessage()
 };
 
 
 // ==================== DEVICE FUNCTIONS ====================
-function openAddRelayDialog() {
-    document.getElementById('addRelayDialog').style.display = 'flex';
-}
-function closeAddRelayDialog() {
-    document.getElementById('addRelayDialog').style.display = 'none';
-}
-function saveRelay() {
-    const name = document.getElementById('relayName').value.trim();
-    const gpio = document.getElementById('relayGPIO').value.trim();
-    if (!name || !gpio) return alert("⚠️ Please fill all fields!");
-    relayList.push({ id: Date.now(), name, gpio, state: false });
-    renderRelays();
-    closeAddRelayDialog();
-}
-function renderRelays() {
-    const container = document.getElementById('relayContainer');
-    container.innerHTML = "";
-    relayList.forEach(r => {
-        const card = document.createElement('div');
-        card.className = 'device-card';
-        card.innerHTML = `
-      <i class="fa-solid fa-bolt device-icon"></i>
-      <h3>${r.name}</h3>
-      <p>GPIO: ${r.gpio}</p>
-      <button class="toggle-btn ${r.state ? 'on' : ''}" onclick="toggleRelay(${r.id})">
-        ${r.state ? 'ON' : 'OFF'}
-      </button>
-      <i class="fa-solid fa-trash delete-icon" onclick="showDeleteDialog(${r.id})"></i>
-    `;
-        container.appendChild(card);
+function toggleDevice(gpio, name) {
+    const btn = document.getElementById(gpio === 48 ? 'led1-btn' : gpio === 45 ? 'led2-btn' : null);
+    const currentStatus = btn.textContent;
+    const newStatus = currentStatus === 'ON' ? 'OFF' : 'ON';
+
+    const deviceJSON = JSON.stringify({
+        page: "device",
+        value: {
+            name: name,
+            status: newStatus,
+            gpio: gpio
+        }
     });
+    Send_Data(deviceJSON);
+    // Optimistically update UI, feedback will confirm
+    updateDeviceButton(gpio, newStatus);
 }
-function toggleRelay(id) {
-    const relay = relayList.find(r => r.id === id);
-    if (relay) {
-        relay.state = !relay.state;
-        const relayJSON = JSON.stringify({
-            page: "device",
-            value: {
-                name: relay.name,
-                status: relay.state ? "ON" : "OFF",
-                gpio: relay.gpio
-            }
-        });
-        Send_Data(relayJSON);
-        renderRelays();
+
+function updateDeviceButton(gpio, status) {
+    const btnId = gpio === 48 ? 'led1-btn' : gpio === 45 ? 'led2-btn' : null;
+    const btn = document.getElementById(btnId);
+    if (btn) {
+        btn.textContent = status;
+        if (status === 'ON') {
+            btn.classList.add('on');
+        } else {
+            btn.classList.remove('on');
+        }
     }
 }
-function showDeleteDialog(id) {
-    deleteTarget = id;
-    document.getElementById('confirmDeleteDialog').style.display = 'flex';
-}
-function closeConfirmDelete() {
-    document.getElementById('confirmDeleteDialog').style.display = 'none';
-}
-function confirmDelete() {
-    relayList = relayList.filter(r => r.id !== deleteTarget);
-    renderRelays();
-    closeConfirmDelete();
-}
 
 
-// ==================== SETTINGS FORM (BỔ SUNG) ====================
+// ==================== SETTINGS FORM ====================
 document.getElementById("settingsForm").addEventListener("submit", function (e) {
     e.preventDefault();
 
@@ -178,5 +156,5 @@ document.getElementById("settingsForm").addEventListener("submit", function (e) 
     });
 
     Send_Data(settingsJSON);
-    alert("✅ Cấu hình đã được gửi đến thiết bị!");
+    alert("✅ Configuration sent to device!");
 });

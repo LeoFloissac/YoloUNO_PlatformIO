@@ -1,7 +1,13 @@
 #include "global.h"
-float glob_temperature = 0;
-float glob_humidity = 0;
 
+// RTOS Queues for inter-task communication
+QueueHandle_t xQueueToLED = NULL;
+QueueHandle_t xQueueToNeo = NULL;
+QueueHandle_t xQueueToLCD = NULL;
+QueueHandle_t xQueueToWebServer = NULL;
+QueueHandle_t xQueueToTinyML = NULL;
+
+// WiFi configuration
 String WIFI_SSID;
 String WIFI_PASS;
 String CORE_IOT_TOKEN;
@@ -14,3 +20,9 @@ String wifi_ssid = "abcde";
 String wifi_password = "123456789";
 boolean isWifiConnected = false;
 SemaphoreHandle_t xBinarySemaphoreInternet = xSemaphoreCreateBinary();
+
+// NeoPixel control flag
+bool neoPixelOn = true;
+
+// LED control flag
+bool ledOn = true;

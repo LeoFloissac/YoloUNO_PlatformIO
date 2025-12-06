@@ -15,7 +15,7 @@ void startSTA()
         vTaskDelete(NULL);
     }
 
-    WiFi.mode(WIFI_STA);
+    WiFi.mode(WIFI_AP_STA);  // Enable both AP and STA modes
 
     if (WIFI_PASS.isEmpty())
     {

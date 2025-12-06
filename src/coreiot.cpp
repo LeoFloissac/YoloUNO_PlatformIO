@@ -1,8 +1,8 @@
 #include "coreiot.h"
 
 // ----------- CONFIGURE THESE! -----------
-const char* coreIOT_Server = "10.235.76.226";  
-const char* coreIOT_Token = "g7drm1amhd3dchr379xu";   // Device Access Token
+const char* coreIOT_Server = "app.coreiot.io";  
+const char* coreIOT_Token = "ldxrqu5eWSRvPVaUTnGM";   // Device Access Token
 const int   mqttPort = 1883;
 // ----------------------------------------
 
@@ -15,11 +15,10 @@ void reconnect() {
   while (!client.connected()) {
     Serial.print("Attempting MQTT connection...");
     // Attempt to connect (username=token, password=empty)
-    //if (client.connect("ESP32Client", coreIOT_Token, NULL)) {
     String clientId = "ESP32Client-";
     clientId += String(random(0xffff), HEX);
 
-    if (client.connect(clientId.c_str())) {
+    if (client.connect(clientId.c_str(), coreIOT_Token, NULL)) {
         
       Serial.println("connected to CoreIOT Server!");
       client.subscribe("v1/devices/me/rpc/request/+");
@@ -117,14 +116,15 @@ void coreiot_task(void *pvParameters){
         }
         client.loop();
 
-        // Sample payload, publish to 'v1/devices/me/telemetry'
-        String payload = "{\"temperature\":" + String(glob_temperature) +  ",\"humidity\":" + String(glob_humidity) + "}";
-        
-        client.publish("v1/devices/me/telemetry", payload.c_str());
-
-
-        
-        Serial.println("Published payload: " + payload);
+        // Receive sensor data
+        SensorData_t sensorData;
+        if (xQueueToWebServer != NULL && xQueueReceive(xQueueToWebServer, &sensorData, 0) == pdTRUE) {
+            // Sample payload, publish to 'v1/devices/me/telemetry'
+            String payload = "{\"temperature\":" + String(sensorData.temperature) +  ",\"humidity\":" + String(sensorData.humidity) + "}";
+            
+            client.publish("v1/devices/me/telemetry", payload.c_str());
+            Serial.println("Published payload: " + payload);
+        }
         vTaskDelay(10000);  // Publish every 10 seconds
     }
 }

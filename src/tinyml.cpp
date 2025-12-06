@@ -47,15 +47,24 @@ void setupTinyML()
 void tiny_ml_task(void *pvParameters)
 {
 
+    Serial.println("TinyML task started");
     setupTinyML();
+    Serial.println("TinyML setup completed");
 
     while (1)
     {
 
-        // Prepare input data (e.g., sensor readings)
-        // For a simple example, let's assume a single float input
-        input->data.f[0] = glob_temperature;
-        input->data.f[1] = glob_humidity;
+        SensorData_t sensorData;
+        if (xQueueToTinyML != NULL && xQueueReceive(xQueueToTinyML, &sensorData, 0) == pdTRUE) {
+            // Prepare input data (e.g., sensor readings)
+            // For a simple example, let's assume a single float input
+            input->data.f[0] = sensorData.temperature;
+            input->data.f[1] = sensorData.humidity;
+        } else {
+            // Use default values if no data
+            input->data.f[0] = 25.0;
+            input->data.f[1] = 50.0;
+        }
 
         // Run inference
         TfLiteStatus invoke_status = interpreter->Invoke();
@@ -70,6 +79,14 @@ void tiny_ml_task(void *pvParameters)
         Serial.print("Inference result: ");
         Serial.println(result);
 
+        // Assume anomaly if result > 0.5
+        if (result > 0.5) {
+            Serial.println("Anomaly detected!");
+        } else {
+            Serial.println("Normal condition.");
+        }
+
+        Serial.println("TinyML inference done, waiting 5s");
         vTaskDelay(5000);
     }
 }

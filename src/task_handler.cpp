@@ -24,17 +24,43 @@ void handleWebSocketMessage(String message)
         String status = value["status"].as<String>();
 
         Serial.printf("⚙️ Điều khiển GPIO %d → %s\n", gpio, status.c_str());
-        pinMode(gpio, OUTPUT);
-        if (status.equalsIgnoreCase("ON"))
-        {
-            digitalWrite(gpio, HIGH);
-            Serial.printf("🔆 GPIO %d ON\n", gpio);
+
+        if (gpio == 45) {
+            // Control NeoPixel enabled flag
+            if (status.equalsIgnoreCase("ON")) {
+                neoPixelOn = true;
+                Serial.printf("🔴 NeoPixel enabled\n");
+            } else if (status.equalsIgnoreCase("OFF")) {
+                neoPixelOn = false;
+                Serial.printf("⚫ NeoPixel disabled\n");
+            }
+        } else if (gpio == 48) {
+            // Control LED enabled flag
+            if (status.equalsIgnoreCase("ON")) {
+                ledOn = true;
+                Serial.printf("🔆 LED enabled\n");
+            } else if (status.equalsIgnoreCase("OFF")) {
+                ledOn = false;
+                Serial.printf("💤 LED disabled\n");
+            }
+        } else {
+            // Control regular GPIO
+            pinMode(gpio, OUTPUT);
+            if (status.equalsIgnoreCase("ON"))
+            {
+                digitalWrite(gpio, HIGH);
+                Serial.printf("🔆 GPIO %d ON\n", gpio);
+            }
+            else if (status.equalsIgnoreCase("OFF"))
+            {
+                digitalWrite(gpio, LOW);
+                Serial.printf("💤 GPIO %d OFF\n", gpio);
+            }
         }
-        else if (status.equalsIgnoreCase("OFF"))
-        {
-            digitalWrite(gpio, LOW);
-            Serial.printf("💤 GPIO %d OFF\n", gpio);
-        }
+
+        // Send feedback to all WebSocket clients
+        String feedbackMsg = "{\"page\":\"device_feedback\",\"value\":{\"gpio\":" + String(gpio) + ",\"status\":\"" + status + "\"}}";
+        ws.textAll(feedbackMsg);
     }
     else if (doc["page"] == "setting")
     {
